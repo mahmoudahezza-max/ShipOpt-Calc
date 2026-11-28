@@ -1058,6 +1058,9 @@ applyLang("ar");
   .chat-input input:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(29,95,224,.12)}
   .chat-input button{border:none;background:var(--blue);color:#fff;font-weight:700;font-size:15px;padding:0 18px;border-radius:12px;cursor:pointer;font-family:inherit}
   .chat-input button:disabled{opacity:.5;cursor:default}
+  .chat-input .mic-btn{background:#fff;color:var(--blue);border:1px solid rgba(29,95,224,.35);padding:0 12px;display:grid;place-items:center}
+  .chat-input .mic-btn.recording{background:#b3261e;border-color:#b3261e;color:#fff;animation:micpulse 1.2s ease-in-out infinite}
+  @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.45)}50%{box-shadow:0 0 0 8px rgba(179,38,30,0)}}
   .typing{font-size:13px;color:#8a98b4;padding:0 4px}
   .chat-auth{padding:10px 14px;border-bottom:1px solid rgba(12,42,94,.08);background:rgba(255,255,255,.55)}
   #googleBtn{display:flex;justify-content:center}
@@ -1086,6 +1089,9 @@ applyLang("ar");
   <div class="chat-msgs" id="chatMsgs"></div>
   <div class="chat-input">
     <input id="chatText" type="text" maxlength="1000" autocomplete="off">
+    <button class="mic-btn" id="chatMic" type="button" aria-label="تسجيل صوتي" title="تسجيل صوتي">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+    </button>
     <button id="chatSend" type="button">إرسال</button>
   </div>
 </div>
@@ -1101,8 +1107,8 @@ applyLang("ar");
   var GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
   var ADMIN_EMAIL = "mahmoudahezza@gmail.com";
   var T = {
-    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", toDash:"أهلاً بيك، جاري تحويلك للوحة التحكم...", dash:"لوحة التحكم", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
-    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", toDash:"Welcome, taking you to the admin dashboard...", dash:"Admin dashboard", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
+    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", toDash:"أهلاً بيك، جاري تحويلك للوحة التحكم...", dash:"لوحة التحكم", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية.", micStart:"تسجيل صوتي", micStop:"إيقاف التسجيل", micDenied:"المايك مقفول، فعّل إذن المايك من المتصفح وجرّب تاني.", micNoSpeech:"مسمّعتش حاجة، جرّب تتكلم تاني.", micError:"التسجيل الصوتي مش شغال في المتصفح ده، جرّب من كروم." },
+    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", toDash:"Welcome, taking you to the admin dashboard...", dash:"Admin dashboard", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit.", micStart:"Voice input", micStop:"Stop recording", micDenied:"Microphone is blocked, allow microphone access in your browser and try again.", micNoSpeech:"I didn't hear anything, please try speaking again.", micError:"Voice input isn't working in this browser, try Chrome." }
   };
   function isAr(){ return (document.documentElement.lang || "ar").slice(0,2) === "ar"; }
   function t(){ return isAr() ? T.ar : T.en; }
@@ -1118,18 +1124,62 @@ applyLang("ar");
   var panel = document.getElementById("chatPanel"), fab = document.getElementById("chatFab"),
       msgs = document.getElementById("chatMsgs"), input = document.getElementById("chatText"),
       sendBtn = document.getElementById("chatSend"), limitEl = document.getElementById("chatLimit"),
+      micBtn = document.getElementById("chatMic"),
       badge = document.getElementById("chatBadge"),
       googleBtn = document.getElementById("googleBtn"), userBar = document.getElementById("chatUser"),
       avatar = document.getElementById("chatAvatar"), userName = document.getElementById("chatUserName"),
       signOutBtn = document.getElementById("chatSignOut"),
       dashBtn = document.getElementById("chatDash"),
       greeted = false, signedIn = false, isAdmin = false, remaining = 5;
+
+  // ---- voice input (Web Speech API; the browser asks for mic permission) ----
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, recBase = "", recOn = false;
+  function micLang(){ return isAr() ? "ar-EG" : "en-US"; }
+  function setMicBtn(on){
+    recOn = on;
+    micBtn.classList.toggle("recording", on);
+    micBtn.title = on ? t().micStop : t().micStart;
+    micBtn.setAttribute("aria-label", on ? t().micStop : t().micStart);
+  }
+  function stopMic(){ if(rec){ try{ rec.stop(); }catch(e){} } }
+  function startMic(){
+    if(!SR || !signedIn || remaining <= 0) return;
+    if(recOn){ stopMic(); return; }
+    try{
+      rec = new SR();
+      rec.lang = micLang();
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      recBase = input.value ? input.value.replace(/\s+$/,"") + " " : "";
+      rec.onresult = function(ev){
+        var interim = "", finalTxt = "";
+        for(var i = ev.resultIndex; i < ev.results.length; i++){
+          if(ev.results[i].isFinal) finalTxt += ev.results[i][0].transcript;
+          else interim += ev.results[i][0].transcript;
+        }
+        input.value = (recBase + finalTxt + interim).slice(0, 1000);
+        if(finalTxt) recBase = input.value.replace(/\s+$/,"") + " ";
+      };
+      rec.onerror = function(ev){
+        setMicBtn(false);
+        if(ev.error === "not-allowed" || ev.error === "service-not-allowed") addMsg(t().micDenied, "sys");
+        else if(ev.error === "no-speech") addMsg(t().micNoSpeech, "sys");
+        else if(ev.error !== "aborted") addMsg(t().micError, "sys");
+      };
+      rec.onend = function(){ setMicBtn(false); };
+      rec.start();
+      setMicBtn(true);
+    }catch(e){ setMicBtn(false); addMsg(t().micError, "sys"); }
+  }
   function renderStatic(){
     var s = t();
     document.getElementById("chatTitle").textContent = s.title;
     document.getElementById("chatSub").textContent = s.sub;
     input.placeholder = s.ph;
     sendBtn.textContent = s.send;
+    if(!recOn){ micBtn.title = s.micStart; micBtn.setAttribute("aria-label", s.micStart); }
     signOutBtn.textContent = s.signOut;
     dashBtn.textContent = s.dash;
     renderAuth();
@@ -1143,14 +1193,14 @@ applyLang("ar");
       limitEl.textContent = s.left(remaining);
       badge.textContent = remaining;
       badge.style.display = remaining > 0 ? "grid" : "none";
-      input.disabled = remaining <= 0; sendBtn.disabled = remaining <= 0;
+      input.disabled = remaining <= 0; sendBtn.disabled = remaining <= 0; micBtn.disabled = remaining <= 0;
     }else{
       googleBtn.style.display = "block";
       userBar.style.display = "none";
       dashBtn.style.display = "none";
       limitEl.textContent = s.signin;
       badge.style.display = "none";
-      input.disabled = true; sendBtn.disabled = true;
+      input.disabled = true; sendBtn.disabled = true; micBtn.disabled = true;
     }
   }
   function addMsg(text, cls){
@@ -1182,7 +1232,7 @@ applyLang("ar");
     refreshLimit();
   }
   function onSignedOut(msg){
-    setToken(""); signedIn = false; renderAuth();
+    setToken(""); signedIn = false; stopMic(); renderAuth();
     if(msg) addMsg(msg, "sys");
   }
   async function refreshLimit(){
@@ -1216,7 +1266,7 @@ applyLang("ar");
   async function send(){
     var text = input.value.trim();
     if(!text || remaining <= 0 || !signedIn) return;
-    input.value = ""; input.disabled = true; sendBtn.disabled = true;
+    input.value = ""; input.disabled = true; sendBtn.disabled = true; micBtn.disabled = true; stopMic();
     addMsg(text, "user");
     var tp = document.createElement("div"); tp.className = "typing"; tp.textContent = t().typing; msgs.appendChild(tp); msgs.scrollTop = msgs.scrollHeight;
     try{
@@ -1231,6 +1281,8 @@ applyLang("ar");
     renderAuth();
   }
   sendBtn.addEventListener("click", send);
+  micBtn.addEventListener("click", startMic);
+  if(!SR) micBtn.style.display = "none";
   input.addEventListener("keydown", function(e){ if(e.key === "Enter") send(); });
   var googleReady = false;
   function initGoogle(){
