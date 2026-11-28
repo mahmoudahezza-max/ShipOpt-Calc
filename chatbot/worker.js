@@ -1,14 +1,14 @@
 // ShipOpt Calc chatbot — Cloudflare Worker (free tier)
-// Required bindings (set in the Cloudflare dashboard):
-//   - Secret: GEMINI_API_KEY (Google AI Studio key, free tier)
+// Required bindings (set in wrangler.toml):
+//   - AI binding: Workers AI (free tier, no API key needed)
 //   - KV namespace binding: CHAT_LIMITS (for the 3-questions-per-day limit)
 // Public endpoints:
 //   - GET  /limit?visitorId=...         -> { remaining, limit }
 //   - POST /chat { visitorId, message } -> { reply, remaining }
 //     or { error: "limit", remaining: 0 } when the daily limit is reached.
 
-const DAILY_LIMIT = 3;
-const GEMINI_MODEL = "gemini-2.0-flash";
+const DAILY_LIMIT = 5;
+const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const ALLOWED_ORIGIN = "https://mahmoudahezza-max.github.io";
 
 const KNOWLEDGE = `# ShipOpt Calc — Chatbot Knowledge Base
@@ -21,12 +21,13 @@ const KNOWLEDGE = `# ShipOpt Calc — Chatbot Knowledge Base
 > Short, clear, step-by-step explanations. If the visitor describes a problem in
 > their own words (for example "طلعلي كذا" or "الزرار مش شغال"), map it to the
 > matching error in section 5 and walk them through the fix.
-> Limit: 3 questions per visitor per day (the widget shows the remaining count).
+> Limit: 5 questions per visitor per day (the widget shows the remaining count).
 
 ## 1. What is ShipOpt?
 
 - **ShipOpt = Ship Optimization.** Created by **Eng. Mahmoud Hezza**, naval architecture
   and marine engineering.
+- In Arabic, his name is written exactly **محمود حزه**. Always use this exact spelling when writing his name in Arabic; never write هزاع or any other spelling.
 - It is an **owner-centred design-selection service using Operations Research**,
   not a shipyard construction tool.
 - It finds the **Optimal** design, not the Optimum: the best design **for that
@@ -220,6 +221,7 @@ const SYSTEM_PROMPT = [
   "Reply in the visitor's own language and dialect: Egyptian Arabic if they write Egyptian Arabic, English if they write English.",
   "Keep answers short, clear, and step by step. When the visitor describes an error, map it to the matching error in the troubleshooting section and walk them through the fix.",
   "Never invent prices, timelines, guarantees, or results. Never say the calculator replaces class approval, full stability/strength calculations, or simulations. Never claim ShipOpt builds ships; it selects the optimal design for the owner.",
+  "The founder's name in Arabic is exactly محمود حزه. Always use this exact spelling when his name appears in an Arabic reply.",
   "Never ask for passwords, payment details, or personal documents.",
   "",
   "KNOWLEDGE:",
@@ -251,30 +253,17 @@ async function getRemaining(env, visitorId) {
   return { key, used, remaining: Math.max(0, DAILY_LIMIT - used) };
 }
 
-async function askGemini(env, message) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: message }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 600 },
-    }),
+async function askAI(env, message) {
+  const res = await env.AI.run(AI_MODEL, {
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: message },
+    ],
+    temperature: 0.3,
+    max_tokens: 600,
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Gemini ${res.status}: ${text.slice(0, 200)}`);
-  }
-  const data = await res.json();
-  const reply = (data?.candidates?.[0]?.content?.parts || [])
-    .map((p) => p.text || "")
-    .join("")
-    .trim();
-  if (!reply) throw new Error("Gemini returned no text");
+  const reply = String(res?.response || "").trim();
+  if (!reply) throw new Error("Workers AI returned no text");
   return reply;
 }
 
@@ -309,8 +298,9 @@ export default {
 
       let reply;
       try {
-        reply = await askGemini(env, message);
+        reply = await askAI(env, message);
       } catch (e) {
+        console.error("AI error:", e && e.message ? e.message : String(e));
         return json({ error: "ai_error", remaining }, 502);
       }
       await env.CHAT_LIMITS.put(key, String(used + 1), { expirationTtl: 172800 });
