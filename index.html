@@ -1059,6 +1059,12 @@ applyLang("ar");
   .chat-input button{border:none;background:var(--blue);color:#fff;font-weight:700;font-size:15px;padding:0 18px;border-radius:12px;cursor:pointer;font-family:inherit}
   .chat-input button:disabled{opacity:.5;cursor:default}
   .typing{font-size:13px;color:#8a98b4;padding:0 4px}
+  .chat-auth{padding:10px 14px;border-bottom:1px solid rgba(12,42,94,.08);background:rgba(255,255,255,.55)}
+  #googleBtn{display:flex;justify-content:center}
+  #chatUser{display:flex;align-items:center;gap:8px}
+  #chatAvatar{width:28px;height:28px;border-radius:50%;object-fit:cover}
+  #chatUserName{flex:1;font-weight:700;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #chatSignOut{border:1px solid rgba(29,95,224,.3);background:#fff;color:var(--blue);font-weight:700;font-size:12px;padding:6px 10px;border-radius:10px;cursor:pointer;font-family:inherit}
   @media (max-width:480px){.chat-panel{right:12px;bottom:92px;width:calc(100vw - 24px)} .chat-fab{right:12px;bottom:12px}}
 </style>
 <div class="chat-panel" id="chatPanel" role="dialog" aria-label="ShipOpt Calc assistant">
@@ -1067,6 +1073,14 @@ applyLang("ar");
     <button class="x" id="chatClose" type="button" aria-label="Close">×</button>
   </div>
   <div class="chat-limit" id="chatLimit"></div>
+  <div class="chat-auth" id="chatAuth">
+    <div id="googleBtn"></div>
+    <div id="chatUser" style="display:none">
+      <img id="chatAvatar" alt="" width="28" height="28">
+      <span id="chatUserName"></span>
+      <button id="chatSignOut" type="button">تسجيل الخروج</button>
+    </div>
+  </div>
   <div class="chat-msgs" id="chatMsgs"></div>
   <div class="chat-input">
     <input id="chatText" type="text" maxlength="1000" autocomplete="off">
@@ -1077,38 +1091,60 @@ applyLang("ar");
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
   <span class="badge" id="chatBadge">5</span>
 </button>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
 (function(){
   var API = "https://shipopt-calc-chat.shipopt-calc.workers.dev";
   var WA = "https://wa.me/201143696699";
+  var GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
   var T = {
-    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
-    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
+    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
+    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
   };
   function isAr(){ return (document.documentElement.lang || "ar").slice(0,2) === "ar"; }
   function t(){ return isAr() ? T.ar : T.en; }
-  function vid(){
-    var v = localStorage.getItem("shipopt_chat_visitor");
-    if(!v){ v = (crypto.randomUUID ? crypto.randomUUID() : ("v-" + Date.now() + "-" + Math.random().toString(36).slice(2))); localStorage.setItem("shipopt_chat_visitor", v); }
-    return v;
+  function getToken(){ return localStorage.getItem("shipopt_google_token") || ""; }
+  function setToken(v){ if(v) localStorage.setItem("shipopt_google_token", v); else localStorage.removeItem("shipopt_google_token"); }
+  function parseJwt(tok){
+    try{
+      var p = tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      while(p.length % 4) p += "=";
+      return JSON.parse(atob(p));
+    }catch(e){ return null; }
   }
   var panel = document.getElementById("chatPanel"), fab = document.getElementById("chatFab"),
       msgs = document.getElementById("chatMsgs"), input = document.getElementById("chatText"),
       sendBtn = document.getElementById("chatSend"), limitEl = document.getElementById("chatLimit"),
-      badge = document.getElementById("chatBadge"), greeted = false, remaining = 5;
+      badge = document.getElementById("chatBadge"),
+      googleBtn = document.getElementById("googleBtn"), userBar = document.getElementById("chatUser"),
+      avatar = document.getElementById("chatAvatar"), userName = document.getElementById("chatUserName"),
+      signOutBtn = document.getElementById("chatSignOut"),
+      greeted = false, signedIn = false, remaining = 5;
   function renderStatic(){
     var s = t();
     document.getElementById("chatTitle").textContent = s.title;
     document.getElementById("chatSub").textContent = s.sub;
     input.placeholder = s.ph;
     sendBtn.textContent = s.send;
-    renderLimit();
+    signOutBtn.textContent = s.signOut;
+    renderAuth();
   }
-  function renderLimit(){
-    limitEl.textContent = t().left(remaining);
-    badge.textContent = remaining;
-    badge.style.display = remaining > 0 ? "grid" : "none";
-    input.disabled = remaining <= 0; sendBtn.disabled = remaining <= 0;
+  function renderAuth(){
+    var s = t();
+    if(signedIn){
+      googleBtn.style.display = "none";
+      userBar.style.display = "flex";
+      limitEl.textContent = s.left(remaining);
+      badge.textContent = remaining;
+      badge.style.display = remaining > 0 ? "grid" : "none";
+      input.disabled = remaining <= 0; sendBtn.disabled = remaining <= 0;
+    }else{
+      googleBtn.style.display = "block";
+      userBar.style.display = "none";
+      limitEl.textContent = s.signin;
+      badge.style.display = "none";
+      input.disabled = true; sendBtn.disabled = true;
+    }
   }
   function addMsg(text, cls){
     var d = document.createElement("div"); d.className = "msg " + cls;
@@ -1120,41 +1156,88 @@ applyLang("ar");
     var a = document.createElement("a"); a.href = WA; a.target = "_blank"; a.rel = "noopener"; a.textContent = "01143696699";
     d.appendChild(a); msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
   }
+  function applyProfile(tok){
+    var p = parseJwt(tok);
+    if(p && p.name){ userName.textContent = p.name; }
+    if(p && p.picture){ avatar.src = p.picture; avatar.style.display = "block"; }
+    else { avatar.style.display = "none"; }
+  }
+  function onSignedIn(tok){
+    setToken(tok); signedIn = true; applyProfile(tok); renderAuth();
+    if(!greeted){ addMsg(t().hello, "bot"); greeted = true; }
+    refreshLimit();
+  }
+  function onSignedOut(msg){
+    setToken(""); signedIn = false; renderAuth();
+    if(msg) addMsg(msg, "sys");
+  }
   async function refreshLimit(){
+    var tok = getToken();
+    if(!tok){ return; }
     try{
-      var r = await fetch(API + "/limit?visitorId=" + encodeURIComponent(vid()));
-      var j = await r.json(); remaining = typeof j.remaining === "number" ? j.remaining : 3;
-    }catch(e){ remaining = 5; }
-    renderLimit();
+      var r = await fetch(API + "/limit", { headers: { "Authorization": "Bearer " + tok } });
+      if(r.status === 401){ onSignedOut(t().signinAgain); return; }
+      var j = await r.json();
+      if(typeof j.remaining === "number") remaining = j.remaining;
+    }catch(e){ /* keep last value */ }
+    renderAuth();
   }
   function openChat(){
     panel.classList.add("open");
-    if(!greeted){ addMsg(t().hello, "bot"); greeted = true; }
-    refreshLimit(); input.focus();
+    if(signedIn){
+      if(!greeted){ addMsg(t().hello, "bot"); greeted = true; }
+      refreshLimit(); input.focus();
+    }else{
+      if(!greeted){ addMsg(t().signin, "sys"); greeted = true; }
+      initGoogle();
+    }
   }
   function closeChat(){ panel.classList.remove("open"); }
   fab.addEventListener("click", function(){ panel.classList.contains("open") ? closeChat() : openChat(); });
   document.getElementById("chatClose").addEventListener("click", closeChat);
   var langBtn = document.getElementById("langBtn");
   if(langBtn){ langBtn.addEventListener("click", function(){ setTimeout(renderStatic, 50); }); }
+  signOutBtn.addEventListener("click", function(){ onSignedOut(); });
   async function send(){
     var text = input.value.trim();
-    if(!text || remaining <= 0) return;
+    if(!text || remaining <= 0 || !signedIn) return;
     input.value = ""; input.disabled = true; sendBtn.disabled = true;
     addMsg(text, "user");
     var tp = document.createElement("div"); tp.className = "typing"; tp.textContent = t().typing; msgs.appendChild(tp); msgs.scrollTop = msgs.scrollHeight;
     try{
-      var r = await fetch(API + "/chat", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ visitorId: vid(), message: text }) });
+      var r = await fetch(API + "/chat", { method:"POST", headers:{"Content-Type":"application/json", "Authorization":"Bearer " + getToken()}, body: JSON.stringify({ message: text }) });
       var j = await r.json();
       tp.remove();
-      if(j.reply){ remaining = j.remaining; addMsg(j.reply, "bot"); }
+      if(r.status === 401){ onSignedOut(t().signinAgain); }
+      else if(j.reply){ remaining = j.remaining; addMsg(j.reply, "bot"); }
       else if(j.error === "limit"){ remaining = 0; addLimitMsg(); }
       else { addMsg(t().err, "bot"); }
     }catch(e){ tp.remove(); addMsg(t().err, "bot"); }
-    renderLimit();
+    renderAuth();
   }
   sendBtn.addEventListener("click", send);
   input.addEventListener("keydown", function(e){ if(e.key === "Enter") send(); });
+  var googleReady = false;
+  function initGoogle(){
+    if(googleReady || signedIn) return;
+    if(!(window.google && google.accounts && google.accounts.id)){
+      setTimeout(initGoogle, 300);
+      return;
+    }
+    try{
+      google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: function(resp){ if(resp && resp.credential) onSignedIn(resp.credential); } });
+      google.accounts.id.renderButton(googleBtn, { theme: "outline", size: "large", text: "signin_with", width: 280 });
+      googleReady = true;
+    }catch(e){ /* GIS failed: button stays hidden, sign-in message already shown */ }
+  }
+  // restore a previous session if the token is still valid
+  (function(){
+    var tok = getToken();
+    if(!tok) return;
+    var p = parseJwt(tok);
+    if(p && p.exp && p.exp * 1000 > Date.now()){ signedIn = true; applyProfile(tok); }
+    else { setToken(""); }
+  })();
   renderStatic();
 })();
 </script>

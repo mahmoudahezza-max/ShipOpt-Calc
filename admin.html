@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لوحة تحكم المساعد | ShipOpt Calc</title>
+<style>
+  :root{ --navy:#0B1F3A; --gold:#F5B63F; --bg:#F5F7FA; --ink:#12233f; --blue:#1D5FE0; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:"Segoe UI", Tahoma, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header{ background:var(--navy); color:#fff; padding:22px 20px; }
+  header h1{ margin:0; font-size:22px; }
+  header h1 span{ color:var(--gold); }
+  header p{ margin:6px 0 0; opacity:.85; font-size:14px; }
+  main{ max-width:980px; margin:0 auto; padding:20px; }
+  .card{ background:#fff; border-radius:14px; padding:18px; box-shadow:0 2px 10px rgba(11,31,58,.08); margin-bottom:16px; }
+  .err{ color:#b3261e; font-weight:700; }
+  .muted{ color:#5b6b85; font-size:14px; }
+  .stats{ display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .stat{ flex:1; min-width:140px; background:#fff; border-radius:14px; padding:16px; text-align:center; box-shadow:0 2px 10px rgba(11,31,58,.08); }
+  .stat b{ display:block; font-size:30px; color:var(--navy); }
+  .stat span{ font-size:13px; color:#5b6b85; }
+  button{ border:none; background:var(--blue); color:#fff; font-weight:700; font-size:14px; padding:9px 16px; border-radius:10px; cursor:pointer; font-family:inherit; }
+  button.ghost{ background:#fff; color:var(--blue); border:1px solid rgba(29,95,224,.35); }
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th, td{ padding:10px 8px; border-bottom:1px solid #e6ebf2; text-align:right; vertical-align:middle; }
+  th{ color:#5b6b85; font-size:13px; }
+  tr.user-row{ cursor:pointer; }
+  tr.user-row:hover{ background:#f2f6fd; }
+  tr.user-row.active{ background:#eaf1fe; }
+  .who{ display:flex; align-items:center; gap:10px; }
+  .who img{ width:36px; height:36px; border-radius:50%; object-fit:cover; background:#dde5f0; }
+  .who b{ display:block; }
+  .who span{ font-size:12px; color:#5b6b85; direction:ltr; display:block; }
+  .num{ font-weight:700; }
+  .log{ border:1px solid #e6ebf2; border-radius:12px; padding:12px; margin-bottom:10px; background:#fbfcfe; }
+  .log .q{ font-weight:700; margin-bottom:6px; }
+  .log .a{ color:#33465f; white-space:pre-wrap; }
+  .log time{ display:block; font-size:12px; color:#8a98b4; margin-top:8px; }
+  #detail h2{ margin:0 0 4px; font-size:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>لوحة تحكم <span>مساعد ShipOpt Calc</span></h1>
+  <p>مين دخل وسأل إيه — الصفحة دي للأدمن بس، ومش مربوطة من الموقع.</p>
+</header>
+<main>
+  <div class="card" id="authBox">
+    <p>سجّل دخولك بحساب جوجل الخاص بالأدمن عشان تشوف البيانات.</p>
+    <div id="googleBtn"></div>
+    <p id="authMsg" class="err"></p>
+    <p class="muted">الدخول مسموح لحساب الأدمن بس. باقي الحسابات هتشوف رسالة "مش مسموح".</p>
+  </div>
+
+  <div id="dash" style="display:none">
+    <div class="stats">
+      <div class="stat"><b id="totalUsers">0</b><span>مستخدم مسجّل</span></div>
+      <div class="stat"><b id="todayQs">0</b><span>سؤال النهاردة</span></div>
+      <div class="stat"><b id="totalQs">0</b><span>إجمالي الأسئلة</span></div>
+    </div>
+    <div class="card">
+      <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;">
+        <b style="flex:1">المستخدمين</b>
+        <button id="refreshBtn" type="button">تحديث</button>
+        <button id="signOutBtn" class="ghost" type="button">تسجيل الخروج</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>المستخدم</th><th>أول دخول</th><th>آخر نشاط</th><th>أسئلة النهاردة</th><th>إجمالي الأسئلة</th></tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+      <p id="emptyMsg" class="muted" style="display:none">لسه مفيش حد سجّل دخول وسأل.</p>
+    </div>
+    <div class="card" id="detail" style="display:none">
+      <h2 id="detailName"></h2>
+      <p id="detailEmail" class="muted"></p>
+      <div id="detailLogs"></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+(function(){
+  var API = "https://shipopt-calc-chat.shipopt-calc.workers.dev";
+  var GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
+  var token = "";
+  var authMsg = document.getElementById("authMsg");
+  var dash = document.getElementById("dash");
+  var authBox = document.getElementById("authBox");
+
+  function el(tag, text, cls){
+    var n = document.createElement(tag);
+    if(cls) n.className = cls;
+    if(text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function fmtTime(iso){
+    if(!iso) return "—";
+    try{ return new Date(iso).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }); }
+    catch(e){ return iso; }
+  }
+  function api(path){
+    return fetch(API + path, { headers: { "Authorization": "Bearer " + token } });
+  }
+
+  async function loadUsers(){
+    authMsg.textContent = "";
+    var r;
+    try{ r = await api("/admin/users"); }
+    catch(e){ authMsg.textContent = "حصلت مشكلة في الاتصال، جرّب تاني."; return; }
+    if(r.status === 401){ showAuth("انتهت الجلسة، سجّل دخولك تاني."); return; }
+    if(r.status === 403){ showAuth("الحساب ده مش أدمن، الدخول مسموح لحساب الأدمن بس."); return; }
+    var j = await r.json();
+    renderUsers(j.users || []);
+  }
+
+  function renderUsers(users){
+    authBox.style.display = "none";
+    dash.style.display = "block";
+    document.getElementById("totalUsers").textContent = users.length;
+    var today = 0, total = 0;
+    users.forEach(function(u){ today += (u.today || 0); total += (u.total || 0); });
+    document.getElementById("todayQs").textContent = today;
+    document.getElementById("totalQs").textContent = total;
+    var body = document.getElementById("usersBody");
+    body.innerHTML = "";
+    document.getElementById("emptyMsg").style.display = users.length ? "none" : "block";
+    document.getElementById("detail").style.display = "none";
+    users.forEach(function(u){
+      var tr = el("tr", null, "user-row");
+      var whoTd = el("td");
+      var who = el("div", null, "who");
+      if(u.picture){
+        var img = el("img"); img.src = u.picture; img.alt = ""; who.appendChild(img);
+      }
+      var nameWrap = el("div");
+      nameWrap.appendChild(el("b", u.name || "بدون اسم"));
+      nameWrap.appendChild(el("span", u.email || ""));
+      who.appendChild(nameWrap);
+      whoTd.appendChild(who);
+      tr.appendChild(whoTd);
+      tr.appendChild(el("td", fmtTime(u.firstSeen)));
+      tr.appendChild(el("td", fmtTime(u.lastSeen)));
+      tr.appendChild(el("td", String(u.today || 0), "num"));
+      tr.appendChild(el("td", String(u.total || 0), "num"));
+      tr.addEventListener("click", function(){
+        var rows = body.querySelectorAll("tr");
+        rows.forEach(function(x){ x.classList.remove("active"); });
+        tr.classList.add("active");
+        showUser(u);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  async function showUser(u){
+    var detail = document.getElementById("detail");
+    document.getElementById("detailName").textContent = u.name || "بدون اسم";
+    document.getElementById("detailEmail").textContent = (u.email || "") + " — " + (u.total || 0) + " سؤال";
+    var logsEl = document.getElementById("detailLogs");
+    logsEl.innerHTML = "";
+    logsEl.appendChild(el("p", "بيحمّل الأسئلة...", "muted"));
+    detail.style.display = "block";
+    var r;
+    try{ r = await api("/admin/user?sub=" + encodeURIComponent(u.sub)); }
+    catch(e){ logsEl.innerHTML = ""; logsEl.appendChild(el("p", "حصلت مشكلة في الاتصال.", "err")); return; }
+    if(!r.ok){ logsEl.innerHTML = ""; logsEl.appendChild(el("p", "تعذّر تحميل الأسئلة.", "err")); return; }
+    var j = await r.json();
+    var logs = j.logs || [];
+    logsEl.innerHTML = "";
+    if(!logs.length){ logsEl.appendChild(el("p", "مفيش أسئلة مسجّلة للمستخدم ده.", "muted")); return; }
+    logs.forEach(function(l){
+      var box = el("div", null, "log");
+      box.appendChild(el("div", l.q || "", "q"));
+      box.appendChild(el("div", l.a || "", "a"));
+      box.appendChild(el("time", fmtTime(l.ts)));
+      logsEl.appendChild(box);
+    });
+  }
+
+  function showAuth(msg){
+    token = "";
+    dash.style.display = "none";
+    authBox.style.display = "block";
+    if(msg) authMsg.textContent = msg;
+  }
+
+  function onSignIn(resp){
+    if(!resp || !resp.credential){ authMsg.textContent = "تعذّر تسجيل الدخول، جرّب تاني."; return; }
+    token = resp.credential;
+    loadUsers();
+  }
+
+  function initGoogle(){
+    if(!(window.google && google.accounts && google.accounts.id)){
+      setTimeout(initGoogle, 300);
+      return;
+    }
+    try{
+      google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onSignIn });
+      google.accounts.id.renderButton(document.getElementById("googleBtn"), { theme: "outline", size: "large", text: "signin_with", width: 280 });
+    }catch(e){
+      authMsg.textContent = "تعذّر تحميل تسجيل الدخول بجوجل، جرّب تاني.";
+    }
+  }
+
+  document.getElementById("refreshBtn").addEventListener("click", loadUsers);
+  document.getElementById("signOutBtn").addEventListener("click", function(){ showAuth(""); });
+  initGoogle();
+})();
+</script>
+</body>
+</html>
