@@ -13,6 +13,7 @@
 // Admin endpoints (only the owner's Google account, ADMIN_EMAIL):
 //   - GET  /admin/users                         -> list of signed-in visitors
 //   - GET  /admin/user?sub=<google-sub>         -> that visitor's questions
+//   - DELETE /admin/log?sub=<google-sub>&ts=<iso-ts> -> delete one logged question (admin only)
 
 const DAILY_LIMIT = 5;
 const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -335,7 +336,7 @@ function authProfile(request) {
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
 }
@@ -493,6 +494,27 @@ export default {
       if (profile.email.toLowerCase() !== ADMIN_EMAIL) return json({ error: "forbidden" }, 403);
       const users = await listUsers(env);
       return json({ users, count: users.length });
+    }
+
+
+    if (url.pathname === "/admin/log" && request.method === "DELETE") {
+      const profile = await authProfile(request);
+      if (!profile) return json({ error: "unauthorized" }, 401);
+      if (profile.email.toLowerCase() !== ADMIN_EMAIL) return json({ error: "forbidden" }, 403);
+      const sub = (url.searchParams.get("sub") || "").trim();
+      const ts = (url.searchParams.get("ts") || "").trim();
+      if (!sub || !ts) return json({ error: "missing_fields" }, 400);
+      await env.CHAT_LIMITS.delete(`log:${sub}:${ts}`);
+      // keep the dashboard counters consistent with the visible logs
+      const userKey = `user:${sub}`;
+      let user = {};
+      try { user = JSON.parse((await env.CHAT_LIMITS.get(userKey)) || "{}"); } catch { user = {}; }
+      if (user.sub) {
+        user.total = Math.max(0, (user.total || 0) - 1);
+        if (user.todayDate === ts.slice(0, 10)) user.todayCount = Math.max(0, (user.todayCount || 0) - 1);
+        await env.CHAT_LIMITS.put(userKey, JSON.stringify(user));
+      }
+      return json({ deleted: true });
     }
 
     if (url.pathname === "/admin/user" && request.method === "GET") {
