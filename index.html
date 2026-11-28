@@ -1097,9 +1097,10 @@ applyLang("ar");
   var API = "https://shipopt-calc-chat.shipopt-calc.workers.dev";
   var WA = "https://wa.me/201143696699";
   var GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
+  var ADMIN_EMAIL = "mahmoudahezza@gmail.com";
   var T = {
-    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
-    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
+    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", toDash:"أهلاً بيك، جاري تحويلك للوحة التحكم...", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
+    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", toDash:"Welcome, taking you to the admin dashboard...", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
   };
   function isAr(){ return (document.documentElement.lang || "ar").slice(0,2) === "ar"; }
   function t(){ return isAr() ? T.ar : T.en; }
@@ -1164,6 +1165,12 @@ applyLang("ar");
   }
   function onSignedIn(tok){
     setToken(tok); signedIn = true; applyProfile(tok); renderAuth();
+    var p = parseJwt(tok);
+    if(p && p.email && String(p.email).toLowerCase() === ADMIN_EMAIL){
+      addMsg(t().toDash, "sys");
+      setTimeout(function(){ window.location.href = "admin.html"; }, 900);
+      return;
+    }
     if(!greeted){ addMsg(t().hello, "bot"); greeted = true; }
     refreshLimit();
   }

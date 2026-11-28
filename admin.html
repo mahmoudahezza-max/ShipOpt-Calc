@@ -210,7 +210,20 @@
   }
 
   document.getElementById("refreshBtn").addEventListener("click", loadUsers);
-  document.getElementById("signOutBtn").addEventListener("click", function(){ showAuth(""); });
+  document.getElementById("signOutBtn").addEventListener("click", function(){ try{ localStorage.removeItem("shipopt_google_token"); }catch(e){} showAuth(""); });
+  // If already signed in on the Calc site, reuse that session (no second sign-in).
+  (function(){
+    try{
+      var saved = localStorage.getItem("shipopt_google_token") || "";
+      if(!saved) return;
+      var parts = saved.split(".");
+      if(parts.length !== 3) return;
+      var b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      while(b64.length % 4) b64 += "=";
+      var payload = JSON.parse(atob(b64));
+      if(payload && payload.exp && payload.exp * 1000 > Date.now()){ token = saved; loadUsers(); }
+    }catch(e){ /* fall through to the sign-in button */ }
+  })();
   initGoogle();
 })();
 </script>
