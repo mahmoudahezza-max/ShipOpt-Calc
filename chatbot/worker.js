@@ -1,15 +1,24 @@
 // ShipOpt Calc chatbot — Cloudflare Worker (free tier)
 // Required bindings (set in wrangler.toml):
 //   - AI binding: Workers AI (free tier, no API key needed)
-//   - KV namespace binding: CHAT_LIMITS (for the 3-questions-per-day limit)
-// Public endpoints:
-//   - GET  /limit?visitorId=...         -> { remaining, limit }
-//   - POST /chat { visitorId, message } -> { reply, remaining }
+//   - KV namespace binding: CHAT_LIMITS (daily limits, user profiles, question logs)
+// Auth: visitors sign in with Google (Google Identity Services) before chatting.
+// The widget sends the Google ID token as a Bearer token; this Worker verifies
+// it against Google's public keys, then uses the Google account id (sub) as the
+// visitor id. Daily limit is 5 questions per signed-in visitor.
+// Public endpoints (all require a valid Google ID token):
+//   - GET  /limit                              -> { remaining, limit }
+//   - POST /chat { message }                    -> { reply, remaining }
 //     or { error: "limit", remaining: 0 } when the daily limit is reached.
+// Admin endpoints (only the owner's Google account, ADMIN_EMAIL):
+//   - GET  /admin/users                         -> list of signed-in visitors
+//   - GET  /admin/user?sub=<google-sub>         -> that visitor's questions
 
 const DAILY_LIMIT = 5;
 const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const ALLOWED_ORIGIN = "https://mahmoudahezza-max.github.io";
+const GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
+const ADMIN_EMAIL = "mahmoudahezza@gmail.com";
 
 const KNOWLEDGE = `# ShipOpt Calc — Chatbot Knowledge Base
 
@@ -21,7 +30,9 @@ const KNOWLEDGE = `# ShipOpt Calc — Chatbot Knowledge Base
 > Short, clear, step-by-step explanations. If the visitor describes a problem in
 > their own words (for example "طلعلي كذا" or "الزرار مش شغال"), map it to the
 > matching error in section 5 and walk them through the fix.
-> Limit: 5 questions per visitor per day (the widget shows the remaining count).
+> To use the chatbot, the visitor signs in with their Google account first.
+> Limit: 5 questions per signed-in visitor per day (the widget shows the
+> remaining count).
 
 ## 1. What is ShipOpt?
 
@@ -146,6 +157,16 @@ are optional, but the more entered, the more accurate the result.
 - Main ShipOpt website: https://mahmoudahezza-max.github.io/ShipOpt/
 - This calculator: https://mahmoudahezza-max.github.io/ShipOpt-Calc/
 
+### Signing in to use the chatbot
+- Before asking the chatbot, the visitor signs in with their **Google account**
+  (the "Sign in with Google" button in the chat panel). Without signing in,
+  the chatbot does not answer.
+- Each signed-in visitor gets **5 questions per day**. The remaining count is
+  shown in the chat panel.
+- Sign-in keeps the free chatbot fair for everyone and stops abuse.
+- The site owner can see who signed in and what they asked, from the admin
+  dashboard.
+
 ## 5. Troubleshooting — "something went wrong, what do I do?"
 
 The visitor may describe the problem in their own words, in Egyptian Arabic
@@ -222,17 +243,100 @@ const SYSTEM_PROMPT = [
   "Keep answers short, clear, and step by step. When the visitor describes an error, map it to the matching error in the troubleshooting section and walk them through the fix.",
   "Never invent prices, timelines, guarantees, or results. Never say the calculator replaces class approval, full stability/strength calculations, or simulations. Never claim ShipOpt builds ships; it selects the optimal design for the owner.",
   "The founder's name in Arabic is exactly محمود حزه. Always use this exact spelling when his name appears in an Arabic reply.",
+  "If the visitor asks about signing in, explain it from the KNOWLEDGE section 4: sign in with Google first, 5 questions per day.",
   "Never ask for passwords, payment details, or personal documents.",
   "",
   "KNOWLEDGE:",
   KNOWLEDGE,
 ].join("\n");
 
+// ---- Google ID token verification (Google Identity Services) ----
+
+function b64urlDecode(str) {
+  str = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (str.length % 4) str += "=";
+  const bin = atob(str);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+let jwksCache = { keys: null, fetchedAt: 0 };
+
+async function getJwks(force = false) {
+  const now = Date.now();
+  if (!force && jwksCache.keys && now - jwksCache.fetchedAt < 3600_000) return jwksCache.keys;
+  const res = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+  if (!res.ok) throw new Error("JWKS fetch failed");
+  const data = await res.json();
+  jwksCache = { keys: data.keys || [], fetchedAt: now };
+  return jwksCache.keys;
+}
+
+// Returns { sub, email, name, picture } on success, null on any failure.
+async function verifyGoogleToken(idToken) {
+  try {
+    if (!idToken || typeof idToken !== "string") return null;
+    const parts = idToken.split(".");
+    if (parts.length !== 3) return null;
+    const [headerB64, payloadB64, sigB64] = parts;
+    const header = JSON.parse(new TextDecoder().decode(b64urlDecode(headerB64)));
+    const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(payloadB64)));
+    if (header.alg !== "RS256" || !header.kid) return null;
+
+    let keys = await getJwks();
+    let jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      keys = await getJwks(true); // key rotated: refetch once
+      jwk = keys.find((k) => k.kid === header.kid);
+      if (!jwk) return null;
+    }
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const ok = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      b64urlDecode(sigB64),
+      new TextEncoder().encode(headerB64 + "." + payloadB64)
+    );
+    if (!ok) return null;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.iss !== "https://accounts.google.com" && payload.iss !== "accounts.google.com") return null;
+    if (payload.aud !== GOOGLE_CLIENT_ID) return null;
+    if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+    if (!payload.sub) return null;
+    return {
+      sub: String(payload.sub),
+      email: String(payload.email || ""),
+      name: String(payload.name || ""),
+      picture: String(payload.picture || ""),
+    };
+  } catch (e) {
+    console.error("token verify error:", e && e.message ? e.message : String(e));
+    return null;
+  }
+}
+
+function authProfile(request) {
+  const h = request.headers.get("Authorization") || "";
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  if (!m) return null;
+  return verifyGoogleToken(m[1].trim());
+}
+
+// ---- helpers ----
+
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
 }
 
@@ -247,8 +351,8 @@ function todayKey() {
   return new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
 }
 
-async function getRemaining(env, visitorId) {
-  const key = `q:${visitorId}:${todayKey()}`;
+async function getRemaining(env, sub) {
+  const key = `cnt:${sub}:${todayKey()}`;
   const used = parseInt((await env.CHAT_LIMITS.get(key)) || "0", 10);
   return { key, used, remaining: Math.max(0, DAILY_LIMIT - used) };
 }
@@ -267,6 +371,57 @@ async function askAI(env, message) {
   return reply;
 }
 
+// ---- admin helpers ----
+
+async function listUsers(env) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.CHAT_LIMITS.list({ prefix: "user:", cursor, limit: 1000 });
+    for (const k of page.keys) {
+      const raw = await env.CHAT_LIMITS.get(k.name);
+      if (!raw) continue;
+      try {
+        const u = JSON.parse(raw);
+        const today = todayKey();
+        out.push({
+          sub: u.sub,
+          name: u.name || "",
+          email: u.email || "",
+          picture: u.picture || "",
+          firstSeen: u.firstSeen || "",
+          lastSeen: u.lastSeen || "",
+          total: u.total || 0,
+          today: u.todayDate === today ? (u.todayCount || 0) : 0,
+        });
+      } catch { /* skip bad record */ }
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  out.sort((a, b) => (b.lastSeen || "").localeCompare(a.lastSeen || ""));
+  return out;
+}
+
+async function listUserLogs(env, sub) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.CHAT_LIMITS.list({ prefix: `log:${sub}:`, cursor, limit: 1000 });
+    for (const k of page.keys) {
+      const raw = await env.CHAT_LIMITS.get(k.name);
+      if (!raw) continue;
+      try {
+        out.push(JSON.parse(raw));
+      } catch { /* skip bad record */ }
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  out.sort((a, b) => (b.ts || "").localeCompare(a.ts || ""));
+  return out.slice(0, 100);
+}
+
+// ---- routes ----
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -275,25 +430,26 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/limit" && request.method === "GET") {
-      const visitorId = (url.searchParams.get("visitorId") || "").trim();
-      if (!visitorId) return json({ error: "missing_visitor" }, 400);
-      const { remaining } = await getRemaining(env, visitorId);
+      const profile = await authProfile(request);
+      if (!profile) return json({ error: "unauthorized" }, 401);
+      const { remaining } = await getRemaining(env, profile.sub);
       return json({ remaining, limit: DAILY_LIMIT });
     }
 
     if (url.pathname === "/chat" && request.method === "POST") {
+      const profile = await authProfile(request);
+      if (!profile) return json({ error: "unauthorized" }, 401);
       let body;
       try {
         body = await request.json();
       } catch {
         return json({ error: "bad_json" }, 400);
       }
-      const visitorId = String(body.visitorId || "").trim();
       const message = String(body.message || "").trim();
-      if (!visitorId || !message) return json({ error: "missing_fields" }, 400);
+      if (!message) return json({ error: "missing_fields" }, 400);
       if (message.length > 1000) return json({ error: "too_long" }, 400);
 
-      const { key, used, remaining } = await getRemaining(env, visitorId);
+      const { key, used, remaining } = await getRemaining(env, profile.sub);
       if (remaining <= 0) return json({ error: "limit", remaining: 0 }, 429);
 
       let reply;
@@ -303,8 +459,50 @@ export default {
         console.error("AI error:", e && e.message ? e.message : String(e));
         return json({ error: "ai_error", remaining }, 502);
       }
+
+      const now = new Date().toISOString();
+      const today = todayKey();
       await env.CHAT_LIMITS.put(key, String(used + 1), { expirationTtl: 172800 });
+      // upsert the visitor profile (for the admin dashboard)
+      const userKey = `user:${profile.sub}`;
+      let user = {};
+      try {
+        user = JSON.parse((await env.CHAT_LIMITS.get(userKey)) || "{}");
+      } catch { user = {}; }
+      user.sub = profile.sub;
+      user.name = profile.name || user.name || "";
+      user.email = profile.email || user.email || "";
+      user.picture = profile.picture || user.picture || "";
+      user.firstSeen = user.firstSeen || now;
+      user.lastSeen = now;
+      user.total = (user.total || 0) + 1;
+      if (user.todayDate === today) user.todayCount = (user.todayCount || 0) + 1;
+      else { user.todayDate = today; user.todayCount = 1; }
+      await env.CHAT_LIMITS.put(userKey, JSON.stringify(user));
+      // log the question + answer (for the admin dashboard)
+      await env.CHAT_LIMITS.put(
+        `log:${profile.sub}:${now}`,
+        JSON.stringify({ q: message, a: reply, ts: now })
+      );
       return json({ reply, remaining: remaining - 1 });
+    }
+
+    if (url.pathname === "/admin/users" && request.method === "GET") {
+      const profile = await authProfile(request);
+      if (!profile) return json({ error: "unauthorized" }, 401);
+      if (profile.email.toLowerCase() !== ADMIN_EMAIL) return json({ error: "forbidden" }, 403);
+      const users = await listUsers(env);
+      return json({ users, count: users.length });
+    }
+
+    if (url.pathname === "/admin/user" && request.method === "GET") {
+      const profile = await authProfile(request);
+      if (!profile) return json({ error: "unauthorized" }, 401);
+      if (profile.email.toLowerCase() !== ADMIN_EMAIL) return json({ error: "forbidden" }, 403);
+      const sub = (url.searchParams.get("sub") || "").trim();
+      if (!sub) return json({ error: "missing_sub" }, 400);
+      const logs = await listUserLogs(env, sub);
+      return json({ logs, count: logs.length });
     }
 
     return json({ error: "not_found" }, 404);

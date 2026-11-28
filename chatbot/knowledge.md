@@ -8,7 +8,9 @@
 > Short, clear, step-by-step explanations. If the visitor describes a problem in
 > their own words (for example "طلعلي كذا" or "الزرار مش شغال"), map it to the
 > matching error in section 5 and walk them through the fix.
-> Limit: 5 questions per visitor per day (the widget shows the remaining count).
+> To use the chatbot, the visitor signs in with their Google account first.
+> Limit: 5 questions per signed-in visitor per day (the widget shows the
+> remaining count).
 
 ## 1. What is ShipOpt?
 
@@ -132,6 +134,16 @@ are optional, but the more entered, the more accurate the result.
   (https://wa.me/201143696699).
 - Main ShipOpt website: https://mahmoudahezza-max.github.io/ShipOpt/
 - This calculator: https://mahmoudahezza-max.github.io/ShipOpt-Calc/
+
+### Signing in to use the chatbot
+- Before asking the chatbot, the visitor signs in with their **Google account**
+  (the "Sign in with Google" button in the chat panel). Without signing in,
+  the chatbot does not answer.
+- Each signed-in visitor gets **5 questions per day**. The remaining count is
+  shown in the chat panel.
+- Sign-in keeps the free chatbot fair for everyone and stops abuse.
+- The site owner can see who signed in and what they asked, from the admin
+  dashboard.
 
 ## 5. Troubleshooting — "something went wrong, what do I do?"
 
