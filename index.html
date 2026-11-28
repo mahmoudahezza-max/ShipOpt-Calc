@@ -1065,6 +1065,7 @@ applyLang("ar");
   #chatAvatar{width:28px;height:28px;border-radius:50%;object-fit:cover}
   #chatUserName{flex:1;font-weight:700;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #chatSignOut{border:1px solid rgba(29,95,224,.3);background:#fff;color:var(--blue);font-weight:700;font-size:12px;padding:6px 10px;border-radius:10px;cursor:pointer;font-family:inherit}
+  #chatDash{width:100%;margin-top:8px;border:none;background:var(--blue);color:#fff;font-weight:700;font-size:14px;padding:9px 12px;border-radius:10px;cursor:pointer;font-family:inherit}
   @media (max-width:480px){.chat-panel{right:12px;bottom:92px;width:calc(100vw - 24px)} .chat-fab{right:12px;bottom:12px}}
 </style>
 <div class="chat-panel" id="chatPanel" role="dialog" aria-label="ShipOpt Calc assistant">
@@ -1080,6 +1081,7 @@ applyLang("ar");
       <span id="chatUserName"></span>
       <button id="chatSignOut" type="button">تسجيل الخروج</button>
     </div>
+    <button id="chatDash" type="button" style="display:none">لوحة التحكم</button>
   </div>
   <div class="chat-msgs" id="chatMsgs"></div>
   <div class="chat-input">
@@ -1099,8 +1101,8 @@ applyLang("ar");
   var GOOGLE_CLIENT_ID = "479303717530-jsmngnpu2hd7jhsc8rbnarpugtnm1agr.apps.googleusercontent.com";
   var ADMIN_EMAIL = "mahmoudahezza@gmail.com";
   var T = {
-    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", toDash:"أهلاً بيك، جاري تحويلك للوحة التحكم...", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
-    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", toDash:"Welcome, taking you to the admin dashboard...", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
+    ar: { title:"مساعد ShipOpt Calc", sub:"اسأل عن ShipOpt أو عن استخدام الحاسبة", ph:"اكتب سؤالك هنا...", send:"إرسال", hello:"أهلاً بيك! أنا مساعد ShipOpt Calc. اسألني عن ShipOpt أو عن استخدام الحاسبة، وأنا أجاوبك خطوة بخطوة.", signin:"سجّل دخولك بحساب جوجل عشان تقدر تستخدم المساعد.", signinAgain:"انتهت الجلسة، سجّل دخولك تاني بحساب جوجل.", toDash:"أهلاً بيك، جاري تحويلك للوحة التحكم...", dash:"لوحة التحكم", signOut:"تسجيل الخروج", left:function(n){ return n>0 ? ("ليك " + n + " من 5 أسئلة النهاردة") : "خلصت أسئلتك النهاردة (5 أسئلة)"; }, limit:"خلصت أسئلتك النهاردة. لو محتاج مساعدة أكتر، كلمنا واتساب: ", typing:"بيكتب...", err:"حصلت مشكلة، جرّب تاني بعد شوية." },
+    en: { title:"ShipOpt Calc Assistant", sub:"Ask about ShipOpt or how to use the calculator", ph:"Type your question here...", send:"Send", hello:"Hello! I am the ShipOpt Calc assistant. Ask me about ShipOpt or how to use the calculator, and I will walk you through it step by step.", signin:"Sign in with your Google account to use the assistant.", signinAgain:"Your session ended, please sign in with Google again.", toDash:"Welcome, taking you to the admin dashboard...", dash:"Admin dashboard", signOut:"Sign out", left:function(n){ return n>0 ? ("You have " + n + " of 5 questions left today") : "You have used your 5 questions for today"; }, limit:"You have used your 5 questions for today. For more help, message us on WhatsApp: ", typing:"Typing...", err:"Something went wrong, please try again in a bit." }
   };
   function isAr(){ return (document.documentElement.lang || "ar").slice(0,2) === "ar"; }
   function t(){ return isAr() ? T.ar : T.en; }
@@ -1120,7 +1122,8 @@ applyLang("ar");
       googleBtn = document.getElementById("googleBtn"), userBar = document.getElementById("chatUser"),
       avatar = document.getElementById("chatAvatar"), userName = document.getElementById("chatUserName"),
       signOutBtn = document.getElementById("chatSignOut"),
-      greeted = false, signedIn = false, remaining = 5;
+      dashBtn = document.getElementById("chatDash"),
+      greeted = false, signedIn = false, isAdmin = false, remaining = 5;
   function renderStatic(){
     var s = t();
     document.getElementById("chatTitle").textContent = s.title;
@@ -1128,6 +1131,7 @@ applyLang("ar");
     input.placeholder = s.ph;
     sendBtn.textContent = s.send;
     signOutBtn.textContent = s.signOut;
+    dashBtn.textContent = s.dash;
     renderAuth();
   }
   function renderAuth(){
@@ -1135,6 +1139,7 @@ applyLang("ar");
     if(signedIn){
       googleBtn.style.display = "none";
       userBar.style.display = "flex";
+      dashBtn.style.display = isAdmin ? "block" : "none";
       limitEl.textContent = s.left(remaining);
       badge.textContent = remaining;
       badge.style.display = remaining > 0 ? "grid" : "none";
@@ -1142,6 +1147,7 @@ applyLang("ar");
     }else{
       googleBtn.style.display = "block";
       userBar.style.display = "none";
+      dashBtn.style.display = "none";
       limitEl.textContent = s.signin;
       badge.style.display = "none";
       input.disabled = true; sendBtn.disabled = true;
@@ -1166,7 +1172,8 @@ applyLang("ar");
   function onSignedIn(tok){
     setToken(tok); signedIn = true; applyProfile(tok); renderAuth();
     var p = parseJwt(tok);
-    if(p && p.email && String(p.email).toLowerCase() === ADMIN_EMAIL){
+    isAdmin = !!(p && p.email && String(p.email).toLowerCase() === ADMIN_EMAIL);
+    if(isAdmin){
       addMsg(t().toDash, "sys");
       setTimeout(function(){ window.location.href = "admin.html"; }, 900);
       return;
@@ -1205,6 +1212,7 @@ applyLang("ar");
   var langBtn = document.getElementById("langBtn");
   if(langBtn){ langBtn.addEventListener("click", function(){ setTimeout(renderStatic, 50); }); }
   signOutBtn.addEventListener("click", function(){ onSignedOut(); });
+  dashBtn.addEventListener("click", function(){ window.open("admin.html", "_blank"); });
   async function send(){
     var text = input.value.trim();
     if(!text || remaining <= 0 || !signedIn) return;
@@ -1242,7 +1250,7 @@ applyLang("ar");
     var tok = getToken();
     if(!tok) return;
     var p = parseJwt(tok);
-    if(p && p.exp && p.exp * 1000 > Date.now()){ signedIn = true; applyProfile(tok); }
+    if(p && p.exp && p.exp * 1000 > Date.now()){ signedIn = true; isAdmin = !!(p.email && String(p.email).toLowerCase() === ADMIN_EMAIL); applyProfile(tok); }
     else { setToken(""); }
   })();
   renderStatic();
